@@ -21,8 +21,8 @@ body {
 }
 
 .page-shell {
-  max-width: 1400px;
-  margin: 0 auto;
+  width: 100%;
+  margin: 0;
   padding: 24px;
 }
 
@@ -132,12 +132,15 @@ button:disabled {
 #resultsContainer {
   display: grid;
   gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
 }
 
 .card-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+  align-content: start;
+  height: 100%;
   padding: 18px;
   border-radius: 1.2rem;
   background:
@@ -209,6 +212,16 @@ button:disabled {
   color: #f6e9d4;
 }
 
+.card-link {
+  color: #ffd783;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.card-link:hover {
+  color: #fff1c9;
+}
+
 .empty-state {
   padding: 24px;
   border-radius: 1rem;
@@ -219,6 +232,10 @@ button:disabled {
 }
 
 @media (max-width: 900px) {
+  #resultsContainer {
+    grid-template-columns: 1fr;
+  }
+
   .card-row {
     grid-template-columns: 1fr;
   }

@@ -10,14 +10,14 @@
     <div class="page-shell">
       <header>
         <h1>Hearthstone Battlegrounds Browser</h1>
-        <p>English / Japanese side-by-side Battlegrounds card renders and text, loaded dynamically from HearthstoneJSON.</p>
+        <p>English / Japanese side-by-side Battlegrounds text, images, and official Blizzard page links, loaded directly from Blizzard&apos;s Battlegrounds API.</p>
       </header>
 
       <section class="controls">
         <div class="control-row">
           <label>
             Search:
-            <input id="searchInput" type="search" placeholder="Name, text, type, set..." />
+            <input id="searchInput" type="search" placeholder="Name, text, type, ID..." />
           </label>
 
           <label>
@@ -45,15 +45,6 @@
 
         <div class="control-row">
           <label>
-            Variant:
-            <select id="variantFilter">
-              <option value="all">All</option>
-              <option value="normal">Normal</option>
-              <option value="golden">Golden</option>
-            </select>
-          </label>
-
-          <label>
             Sort:
             <select id="sortSelect">
               <option value="name">Name</option>
@@ -73,12 +64,18 @@
       </section>
 
       <section class="pagination-bar">
-        <button id="prevPageButton" type="button">Previous</button>
-        <div id="pageIndicator">Page 1</div>
-        <button id="nextPageButton" type="button">Next</button>
+        <button data-page-action="prev" type="button">Previous</button>
+        <div data-page-indicator>Page 1</div>
+        <button data-page-action="next" type="button">Next</button>
       </section>
 
       <section id="resultsContainer" class="results"></section>
+
+      <section class="pagination-bar pagination-bar-bottom">
+        <button data-page-action="prev" type="button">Previous</button>
+        <div data-page-indicator>Page 1</div>
+        <button data-page-action="next" type="button">Next</button>
+      </section>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/dompurify@2.4.0/dist/purify.min.js"></script>

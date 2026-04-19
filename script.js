@@ -1,87 +1,170 @@
-const EN_URL = 'https://api.hearthstonejson.com/v1/latest/enUS/cards.json';
-const JP_URL = 'https://api.hearthstonejson.com/v1/latest/jaJP/cards.json';
-const CARD_RENDER_BASE = 'https://art.hearthstonejson.com/v1/render/latest';
-const CARD_ART_BASE = 'https://art.hearthstonejson.com/v1/256x';
+const PAGE_SIZE = 450;
+const ENGLISH = {
+  siteLocale: 'en-us',
+  pageBase: 'https://hearthstone.blizzard.com/en-us/battlegrounds',
+  locale: 'en_US',
+  label: 'English'
+};
+const JAPANESE = {
+  siteLocale: 'ja-jp',
+  pageBase: 'https://hearthstone.blizzard.com/ja-jp/battlegrounds',
+  locale: 'ja_JP',
+  label: 'Japanese'
+};
 const allowedCardTags = ['b', 'i', 'br', 'strong', 'em'];
-const renderableTypes = new Set(['HERO', 'HERO_POWER', 'LOCATION', 'MINION', 'SPELL', 'WEAPON']);
 const pageSize = 36;
 
 const searchInput = document.getElementById('searchInput');
 const typeFilter = document.getElementById('typeFilter');
 const tierFilter = document.getElementById('tierFilter');
-const variantFilter = document.getElementById('variantFilter');
 const sortSelect = document.getElementById('sortSelect');
 const reloadButton = document.getElementById('reloadButton');
 const statusMessage = document.getElementById('statusMessage');
 const resultCount = document.getElementById('resultCount');
-const pageIndicator = document.getElementById('pageIndicator');
-const prevPageButton = document.getElementById('prevPageButton');
-const nextPageButton = document.getElementById('nextPageButton');
+const pageIndicators = [...document.querySelectorAll('[data-page-indicator]')];
+const prevPageButtons = [...document.querySelectorAll('[data-page-action="prev"]')];
+const nextPageButtons = [...document.querySelectorAll('[data-page-action="next"]')];
 const resultsContainer = document.getElementById('resultsContainer');
 
 let allCards = [];
 let currentPage = 1;
 
 async function fetchCards() {
-  statusMessage.textContent = 'Loading Battlegrounds cards and renders...';
+  statusMessage.textContent = 'Loading Battlegrounds cards from Blizzard...';
   resultsContainer.innerHTML = '';
   resultCount.textContent = '';
-  pageIndicator.textContent = 'Page 1';
-  prevPageButton.disabled = true;
-  nextPageButton.disabled = true;
+  setPageIndicator('Page 1');
+  setPaginationDisabled(prevPageButtons, true);
+  setPaginationDisabled(nextPageButtons, true);
 
   try {
-    const [enResponse, jpResponse] = await Promise.all([fetch(EN_URL), fetch(JP_URL)]);
-
-    if (!enResponse.ok || !jpResponse.ok) {
-      throw new Error('Failed to load Battlegrounds card data. Try again later.');
-    }
-
-    const [enCards, jpCards] = await Promise.all([enResponse.json(), jpResponse.json()]);
+    const [enCards, jpCards] = await Promise.all([
+      fetchLocaleCards(ENGLISH),
+      fetchLocaleCards(JAPANESE)
+    ]);
+    const enMap = new Map(enCards.map((card) => [card.id, card]));
     const jpMap = new Map(jpCards.map((card) => [card.id, card]));
 
-    allCards = enCards
-      .filter(isBattlegroundsCard)
-      .map((enCard) => {
-        const jpCard = jpMap.get(enCard.id) || {};
-        return {
-          id: enCard.id,
-          name: enCard.name || '',
-          jpName: jpCard.name || enCard.name || 'N/A',
-          type: enCard.type || 'UNKNOWN',
-          rarity: enCard.rarity || 'UNKNOWN',
-          techLevel: typeof enCard.techLevel === 'number' ? enCard.techLevel : null,
-          cost: typeof enCard.cost === 'number' ? enCard.cost : null,
-          attack: typeof enCard.attack === 'number' ? enCard.attack : null,
-          health: typeof enCard.health === 'number' ? enCard.health : (typeof enCard.durability === 'number' ? enCard.durability : null),
-          text: enCard.text || '',
-          jpText: jpCard.text || enCard.text || '',
-          cardClass: enCard.cardClass || 'NEUTRAL',
-          tribes: formatTribes(enCard),
-          isGolden: isGoldenCardId(enCard.id),
-          enImageUrl: `${CARD_RENDER_BASE}/enUS/256x/${enCard.id}.png`,
-          jpImageUrl: `${CARD_RENDER_BASE}/jaJP/256x/${enCard.id}.png`,
-          fallbackImageUrl: `${CARD_ART_BASE}/${enCard.id}.jpg`
-        };
-      });
+    allCards = [...enMap.values()]
+      .map((enCard) => normalizeCard(enCard, jpMap.get(enCard.id)))
+      .filter(Boolean);
 
     populateTypeFilter(allCards);
     currentPage = 1;
-    statusMessage.textContent = 'Battlegrounds cards loaded successfully.';
+    statusMessage.textContent = 'Battlegrounds cards loaded successfully from Blizzard.';
     applyFilters();
   } catch (error) {
-    statusMessage.textContent = error.message;
+    statusMessage.textContent = formatLoadError(error);
     console.error(error);
   }
 }
 
+async function fetchLocaleCards(localeConfig) {
+  const firstPage = await fetchCardsPage(localeConfig, 1);
+  const remainingPages = [];
+
+  for (let page = 2; page <= (firstPage.pageCount || 1); page += 1) {
+    remainingPages.push(fetchCardsPage(localeConfig, page));
+  }
+
+  const extraPages = await Promise.all(remainingPages);
+  return [firstPage, ...extraPages]
+    .flatMap((page) => page.cards || [])
+    .filter(isBattlegroundsCard);
+}
+
+async function fetchCardsPage(localeConfig, page) {
+  const url = new URL('/proxy/cards', window.location.href);
+  url.searchParams.set('siteLocale', localeConfig.siteLocale);
+  url.searchParams.set('gameMode', 'battlegrounds');
+  url.searchParams.set('locale', localeConfig.locale);
+  url.searchParams.set('pageSize', String(PAGE_SIZE));
+  url.searchParams.set('page', String(page));
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error('Failed to load Blizzard Battlegrounds data. Try again later.');
+  }
+
+  return response.json();
+}
+
+function formatLoadError(error) {
+  if (window.location.protocol === 'file:') {
+    return 'This page is being opened as a local file. Run `python server.py` and open http://127.0.0.1:8000 instead.';
+  }
+
+  if (error instanceof TypeError) {
+    return 'The browser could not reach the local Blizzard proxy. Start the app with `python server.py` and open http://127.0.0.1:8000.';
+  }
+
+  return error?.message || 'Failed to load Battlegrounds cards.';
+}
+
 function isBattlegroundsCard(card) {
-  return card
-    && card.set === 'BATTLEGROUNDS'
+  return Boolean(
+    card
+    && typeof card.id === 'number'
     && typeof card.name === 'string'
     && card.name.length > 0
-    && !card.name.includes('[DNT]')
-    && renderableTypes.has(card.type);
+    && typeof card.slug === 'string'
+    && card.slug.length > 0
+    && card.battlegrounds
+  );
+}
+
+function normalizeCard(enCard, jpCard = {}) {
+  if (!enCard) {
+    return null;
+  }
+
+  return {
+    id: enCard.id,
+    name: enCard.name || '',
+    jpName: jpCard.name || enCard.name || 'N/A',
+    slug: enCard.slug || '',
+    jpSlug: jpCard.slug || enCard.slug || '',
+    type: inferCardType(enCard),
+    techLevel: typeof enCard.battlegrounds?.tier === 'number' ? enCard.battlegrounds.tier : null,
+    cost: typeof enCard.manaCost === 'number' ? enCard.manaCost : null,
+    attack: typeof enCard.attack === 'number' ? enCard.attack : null,
+    health: typeof enCard.health === 'number' ? enCard.health : null,
+    armor: typeof enCard.armor === 'number' ? enCard.armor : null,
+    text: enCard.text || '',
+    jpText: jpCard.text || enCard.text || '',
+    enImageUrl: pickCardImage(enCard),
+    jpImageUrl: pickCardImage(jpCard) || pickCardImage(enCard),
+    enPageUrl: `${ENGLISH.pageBase}/${enCard.slug}`,
+    jpPageUrl: `${JAPANESE.pageBase}/${jpCard.slug || enCard.slug}`
+  };
+}
+
+function pickCardImage(card) {
+  if (!card) {
+    return '';
+  }
+
+  return card.battlegrounds?.image || card.image || '';
+}
+
+function inferCardType(card) {
+  if (card.battlegrounds?.hero || card.cardTypeId === 3) {
+    return 'HERO';
+  }
+
+  if (card.battlegrounds?.quest) {
+    return 'QUEST';
+  }
+
+  if (card.battlegrounds?.reward || card.cardTypeId === 40) {
+    return 'REWARD';
+  }
+
+  if (card.cardTypeId === 42) {
+    return 'SPELL';
+  }
+
+  return 'MINION';
 }
 
 function populateTypeFilter(cards) {
@@ -104,7 +187,6 @@ function applyFilters({ resetPage = false } = {}) {
   const search = searchInput.value.trim().toLowerCase();
   const type = typeFilter.value;
   const tier = tierFilter.value;
-  const variant = variantFilter.value;
   const sort = sortSelect.value;
 
   const filtered = allCards
@@ -114,9 +196,7 @@ function applyFilters({ resetPage = false } = {}) {
         card.jpName,
         formatEnumLabel(card.type),
         card.text,
-        card.jpText,
-        card.tribes,
-        card.cardClass
+        card.jpText
       ]
         .filter(Boolean)
         .join(' ')
@@ -126,10 +206,8 @@ function applyFilters({ resetPage = false } = {}) {
       const matchesType = type === 'all' || card.type === type;
       const matchesTier = tier === 'all'
         || (tier === 'none' ? card.techLevel === null : card.techLevel === Number(tier));
-      const matchesVariant = variant === 'all'
-        || (variant === 'golden' ? card.isGolden : !card.isGolden);
 
-      return matchesSearch && matchesType && matchesTier && matchesVariant;
+      return matchesSearch && matchesType && matchesTier;
     })
     .sort((a, b) => compareCards(a, b, sort));
 
@@ -139,7 +217,6 @@ function applyFilters({ resetPage = false } = {}) {
 function compareCards(a, b, sort) {
   if (sort === 'tier') {
     return (a.techLevel ?? 99) - (b.techLevel ?? 99)
-      || Number(b.isGolden) - Number(a.isGolden)
       || a.name.localeCompare(b.name);
   }
 
@@ -166,9 +243,9 @@ function renderPage(cards) {
   const pageCards = cards.slice(startIndex, startIndex + pageSize);
 
   resultCount.textContent = `${cards.length.toLocaleString()} cards shown`;
-  pageIndicator.textContent = `Page ${currentPage} of ${totalPages}`;
-  prevPageButton.disabled = currentPage === 1;
-  nextPageButton.disabled = currentPage === totalPages;
+  setPageIndicator(`Page ${currentPage} of ${totalPages}`);
+  setPaginationDisabled(prevPageButtons, currentPage === 1);
+  setPaginationDisabled(nextPageButtons, currentPage === totalPages);
 
   if (cards.length === 0) {
     resultsContainer.innerHTML = '<div class="empty-state">No Battlegrounds cards matched your filters.</div>';
@@ -183,16 +260,18 @@ function renderRow(card) {
   return `
     <div class="card-row">
       ${renderPanel(card, {
-        locale: 'English',
+        locale: ENGLISH.label,
         title: card.name,
         text: card.text,
-        imageUrl: card.enImageUrl
+        imageUrl: card.enImageUrl,
+        pageUrl: card.enPageUrl
       })}
       ${renderPanel(card, {
-        locale: 'Japanese',
+        locale: JAPANESE.label,
         title: card.jpName,
         text: card.jpText,
-        imageUrl: card.jpImageUrl
+        imageUrl: card.jpImageUrl,
+        pageUrl: card.jpPageUrl
       })}
     </div>
   `;
@@ -203,11 +282,8 @@ function renderPanel(card, panel) {
   const costValue = card.cost !== null ? card.cost : '—';
   const attackValue = card.attack !== null ? card.attack : '—';
   const healthValue = card.health !== null ? card.health : '—';
-  const tribeValue = card.tribes || 'None';
-  const rarityValue = formatEnumLabel(card.rarity);
   const typeValue = formatEnumLabel(card.type);
-  const classValue = formatEnumLabel(card.cardClass);
-  const variantValue = card.isGolden ? 'Golden' : 'Normal';
+  const armorValue = card.armor !== null ? card.armor : '—';
 
   return `
     <article class="card-panel">
@@ -217,17 +293,17 @@ function renderPanel(card, panel) {
           class="card-image"
           loading="lazy"
           src="${escapeAttribute(panel.imageUrl)}"
-          data-fallback="${escapeAttribute(card.fallbackImageUrl)}"
           alt="${escapeAttribute(`${panel.locale} render of ${panel.title}`)}"
         />
       </div>
       <header>
         <h2>${escapeHtml(panel.title)}</h2>
-        <div class="meta">${escapeHtml(typeValue)} · ${escapeHtml(rarityValue)} · ${escapeHtml(variantValue)}</div>
+        <div class="meta">${escapeHtml(typeValue)}</div>
       </header>
-      <div class="meta">Tier: ${escapeHtml(String(tierValue))} · Cost: ${escapeHtml(String(costValue))} · Class: ${escapeHtml(classValue)}</div>
-      <div class="meta">Attack: ${escapeHtml(String(attackValue))} · Health: ${escapeHtml(String(healthValue))} · Tribe: ${escapeHtml(tribeValue)}</div>
+      <div class="meta">Tier: ${escapeHtml(String(tierValue))} · Cost: ${escapeHtml(String(costValue))} · Armor: ${escapeHtml(String(armorValue))}</div>
+      <div class="meta">Attack: ${escapeHtml(String(attackValue))} · Health: ${escapeHtml(String(healthValue))}</div>
       <div class="meta">Card ID: ${escapeHtml(card.id)}</div>
+      <div class="meta"><a class="card-link" href="${escapeAttribute(panel.pageUrl)}" target="_blank" rel="noreferrer">Open official ${escapeHtml(panel.locale)} page</a></div>
       <div class="text">${renderCardText(panel.text)}</div>
     </article>
   `;
@@ -243,28 +319,20 @@ function bindImageFallbacks() {
 
 function handleCardImageError(event) {
   const image = event.currentTarget;
-  const fallbackUrl = image.dataset.fallback;
-
-  if (fallbackUrl && image.src !== fallbackUrl) {
-    image.src = fallbackUrl;
-    image.classList.add('art-fallback');
-  }
+  image.classList.add('art-fallback');
+  image.alt = 'Card image unavailable';
 }
 
-function formatTribes(card) {
-  if (Array.isArray(card.races) && card.races.length > 0) {
-    return card.races.map(formatEnumLabel).join(', ');
-  }
-
-  if (typeof card.minionType === 'string' && card.minionType.length > 0) {
-    return formatEnumLabel(card.minionType);
-  }
-
-  return '';
+function setPageIndicator(text) {
+  pageIndicators.forEach((indicator) => {
+    indicator.textContent = text;
+  });
 }
 
-function isGoldenCardId(cardId) {
-  return /_G(?:$|[^A-Za-z])/.test(cardId);
+function setPaginationDisabled(buttons, disabled) {
+  buttons.forEach((button) => {
+    button.disabled = disabled;
+  });
 }
 
 function formatEnumLabel(value) {
@@ -295,19 +363,22 @@ function escapeAttribute(value) {
 searchInput.addEventListener('input', () => applyFilters({ resetPage: true }));
 typeFilter.addEventListener('change', () => applyFilters({ resetPage: true }));
 tierFilter.addEventListener('change', () => applyFilters({ resetPage: true }));
-variantFilter.addEventListener('change', () => applyFilters({ resetPage: true }));
 sortSelect.addEventListener('change', () => applyFilters({ resetPage: true }));
 
-prevPageButton.addEventListener('click', () => {
-  if (currentPage > 1) {
-    currentPage -= 1;
-    applyFilters();
-  }
+prevPageButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    if (currentPage > 1) {
+      currentPage -= 1;
+      applyFilters();
+    }
+  });
 });
 
-nextPageButton.addEventListener('click', () => {
-  currentPage += 1;
-  applyFilters();
+nextPageButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    currentPage += 1;
+    applyFilters();
+  });
 });
 
 reloadButton.addEventListener('click', fetchCards);
