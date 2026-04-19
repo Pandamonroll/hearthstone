@@ -1,14 +1,21 @@
-# Hearthstone Card Browser
+# Hearthstone Battlegrounds Browser
 
-A lightweight Hearthstone English/Japanese card browser that loads card data dynamically from HearthstoneJSON.
+A lightweight Hearthstone Battlegrounds browser with English and Japanese card renders shown side by side.
 
 ## Features
 
-- English and Japanese collectible card text side by side
-- Search by card name, text, type, or set
-- Filter by card type, rarity, and cost
-- Sort cards by name, cost, type, or set
-- Works with current Hearthstone data from HearthstoneJSON
+- English and Japanese Battlegrounds card images for the same card
+- English and Japanese card text side by side
+- Search by name, text, tribe, or class
+- Filter by type, Tavern Tier, and normal vs. golden variants
+- Pagination so the browser stays responsive while exploring thousands of cards
+
+## Data Sources
+
+- Card data: `https://api.hearthstonejson.com/v1/latest/enUS/cards.json`
+- Japanese data: `https://api.hearthstonejson.com/v1/latest/jaJP/cards.json`
+- Card renders: `https://art.hearthstonejson.com/v1/render/latest/{locale}/256x/{cardId}.png`
+- Fallback art: `https://art.hearthstonejson.com/v1/256x/{cardId}.jpg`
 
 ## Usage
 
@@ -24,5 +31,6 @@ python -m http.server 8000
 
 ## Notes
 
-- The browser fetches JSON data from `https://api.hearthstonejson.com/v1/latest/enUS/cards.collectible.json` and `https://api.hearthstonejson.com/v1/latest/jaJP/cards.collectible.json`.
-- If you want to extend this project later, you can add card images, more filtering, or a small local server.
+- The app focuses on renderable Battlegrounds cards, such as minions, heroes, hero powers, spells, locations, and weapons.
+- If a localized card render is unavailable, the app falls back to the general card art image.
+- HearthstoneJSON asks high-traffic sites to re-host images instead of hotlinking them directly.
