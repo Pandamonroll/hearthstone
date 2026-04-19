@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hearthstone Card Browser - EN / JP</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header>
+        <h1>Hearthstone Card Browser</h1>
+        <p>English / Japanese side-by-side card view. Data loads dynamically from HearthstoneJSON.</p>
+      </header>
+
+      <section class="controls">
+        <div class="control-row">
+          <label>
+            Search:
+            <input id="searchInput" type="search" placeholder="Name, text, type, set..." />
+          </label>
+
+          <label>
+            Type:
+            <select id="typeFilter">
+              <option value="all">All</option>
+              <option value="Minion">Minion</option>
+              <option value="Spell">Spell</option>
+              <option value="Weapon">Weapon</option>
+              <option value="Hero">Hero</option>
+              <option value="Hero Power">Hero Power</option>
+              <option value="Location">Location</option>
+            </select>
+          </label>
+
+          <label>
+            Rarity:
+            <select id="rarityFilter">
+              <option value="all">All</option>
+              <option value="Free">Free</option>
+              <option value="Common">Common</option>
+              <option value="Rare">Rare</option>
+              <option value="Epic">Epic</option>
+              <option value="Legendary">Legendary</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="control-row">
+          <label>
+            Cost:
+            <select id="costFilter">
+              <option value="all">All</option>
+              <option value="0">0</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8">8</option>
+              <option value="9">9</option>
+              <option value="10">10+</option>
+            </select>
+          </label>
+
+          <label>
+            Sort:
+            <select id="sortSelect">
+              <option value="name">Name</option>
+              <option value="cost">Cost</option>
+              <option value="type">Type</option>
+              <option value="set">Set</option>
+            </select>
+          </label>
+
+          <button id="reloadButton" type="button">Reload Data</button>
+        </div>
+      </section>
+
+      <section class="status-bar">
+        <div id="statusMessage">Loading cards...</div>
+        <div id="resultCount"></div>
+      </section>
+
+      <section id="resultsContainer" class="results"></section>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@2.4.0/dist/purify.min.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>
